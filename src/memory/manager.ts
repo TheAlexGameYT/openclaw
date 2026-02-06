@@ -38,7 +38,7 @@ import {
   type OpenAiEmbeddingClient,
   type VoyageEmbeddingClient,
 } from "./embeddings.js";
-import { bm25RankToScore, buildFtsQuery, mergeHybridResults } from "./hybrid.js";
+import { bm25RankToScore, buildFtsQuery, diversifyResults, mergeHybridResults } from "./hybrid.js";
 import {
   buildFileEntry,
   chunkMarkdown,
@@ -301,7 +301,10 @@ export class MemoryIndexManager implements MemorySearchManager {
       : [];
 
     if (!hybrid.enabled) {
-      return vectorResults.filter((entry) => entry.score >= minScore).slice(0, maxResults);
+      const filtered = vectorResults.filter((entry) => entry.score >= minScore);
+      // Spread results across sources so a single file doesn't dominate.
+      const diversified = diversifyResults(filtered, Math.max(2, Math.ceil(maxResults / 2)));
+      return diversified.slice(0, maxResults);
     }
 
     const merged = this.mergeHybridResults({
@@ -311,7 +314,10 @@ export class MemoryIndexManager implements MemorySearchManager {
       textWeight: hybrid.textWeight,
     });
 
-    return merged.filter((entry) => entry.score >= minScore).slice(0, maxResults);
+    const filtered = merged.filter((entry) => entry.score >= minScore);
+    // Spread results across sources so a single file doesn't dominate.
+    const diversified = diversifyResults(filtered, Math.max(2, Math.ceil(maxResults / 2)));
+    return diversified.slice(0, maxResults);
   }
 
   private async searchVector(
